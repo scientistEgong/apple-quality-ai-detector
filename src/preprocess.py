@@ -102,7 +102,17 @@ def ensure_rgb(image: object) -> Image.Image:
 
     # NumPy array
     if isinstance(image, np.ndarray):
-        return Image.fromarray(image).convert("RGB")
+        arr = image
+        if arr.ndim == 4 and arr.shape[0] == 1:
+            arr = arr[0]
+        if np.issubdtype(arr.dtype, np.floating):
+            arr = np.nan_to_num(arr, nan=0.0, posinf=255.0, neginf=0.0)
+            if arr.size > 0 and float(arr.max()) <= 1.0 and float(arr.min()) >= 0.0:
+                arr = arr * 255.0
+            arr = np.clip(arr, 0, 255).astype(np.uint8)
+        elif arr.dtype != np.uint8:
+            arr = np.clip(arr, 0, 255).astype(np.uint8)
+        return Image.fromarray(arr).convert("RGB")
 
     # Raw bytes
     if isinstance(image, bytes):
@@ -159,30 +169,93 @@ def normalize_image(array: np.ndarray) -> np.ndarray:
 # COMPLETE PREPROCESSING PIPELINE
 # =============================================================================
 
-def preprocess_image(image: object) -> np.ndarray:
-    """Run the complete preprocessing pipeline."""
+def preprocess_image(
+    image: object,
+    size: tuple[int, int] = IMAGE_SIZE,
+    normalize: bool = False,
+) -> np.ndarray:
+    """Run the complete preprocessing pipeline.
+
+    Trained 224x224 models include internal Rescaling layers (1/255 for Custom CNN,
+    MobileNetV3 preprocessing for Transfer Learning), so pixel values are kept
+    in [0, 255] float32 by default unless ``normalize=True`` is requested.
+    """
 
     image = ensure_rgb(image)
 
-    image = resize_image(image)
+    image = resize_image(image, size=size)
 
     array = image_to_array(image)
 
-    array = normalize_image(array)
+    if normalize:
+        array = normalize_image(array)
 
     return array
+
+
 # =============================================================================
 # MODEL-READY BATCH PREPARATION
 # ====================================================
-def prepare_image_for_prediction(image: object) -> np.ndarray:
+def prepare_image_for_prediction(
+    image: object,
+    size: tuple[int, int] = IMAGE_SIZE,
+    normalize: bool = False,
+) -> np.ndarray:
     """Prepare a single image for TensorFlow model prediction."""
 
-    array = preprocess_image(image)
+    array = preprocess_image(image, size=size, normalize=normalize)
 
-    # Add batch dimension: (224, 224, 3) -> (1, 224, 224, 3)
+    # Add batch dimension: (H, W, 3) -> (1, H, W, 3)
     batch = np.expand_dims(array, axis=0).astype(np.float32)
 
     return batch
+
+
+def _contains_rescaling_layer(layer: object) -> bool:
+    """Return True if a Keras layer or any nested sublayer performs rescaling."""
+
+    if layer.__class__.__name__ == "Rescaling":
+        return True
+
+    sublayers = getattr(layer, "layers", None)
+    if sublayers:
+        return any(_contains_rescaling_layer(sublayer) for sublayer in sublayers)
+
+    return False
+
+
+def get_model_input_spec(model: object) -> tuple[tuple[int, int], bool]:
+    """Infer target (width, height) and whether external [0, 1] normalization is needed."""
+
+    input_shape = getattr(model, "input_shape", None)
+    if isinstance(input_shape, list) and input_shape:
+        input_shape = input_shape[0]
+
+    target_size = IMAGE_SIZE
+    if (
+        isinstance(input_shape, tuple)
+        and len(input_shape) >= 3
+        and isinstance(input_shape[1], int)
+        and isinstance(input_shape[2], int)
+        and input_shape[1] > 0
+        and input_shape[2] > 0
+    ):
+        # PIL resize expects (width, height); Keras input_shape is (batch, height, width, channels)
+        target_size = (input_shape[2], input_shape[1])
+
+    needs_external_normalization = not _contains_rescaling_layer(model)
+    return target_size, needs_external_normalization
+
+
+def prepare_image_for_model(image: object, model: object) -> np.ndarray:
+    """Prepare a batch tensor matching a loaded Keras model's input shape and scaling."""
+
+    target_size, needs_external_normalization = get_model_input_spec(model)
+    return prepare_image_for_prediction(
+        image,
+        size=target_size,
+        normalize=needs_external_normalization,
+    )
 
 
 
@@ -212,6 +285,9 @@ def load_image_from_base64(encoded: str) -> Image.Image:
     """Load an image from a Base64-encoded string."""
 
     import base64
+
+    if "," in encoded and encoded.lstrip().startswith("data:"):
+        encoded = encoded.split(",", 1)[1]
 
     image_bytes = base64.b64decode(encoded)
 
@@ -297,7 +373,9 @@ __all__ = [
     "normalize_image",
 
     # Main preprocessing pipeline
+    "get_model_input_spec",
     "preprocess_image",
+    "prepare_image_for_model",
     "prepare_image_for_prediction",
 
     # File loading

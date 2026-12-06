@@ -40,13 +40,12 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
-import numpy as np
-import tensorflow as tf
-
 # =============================================================================
 # THIRD-PARTY IMPORTS
 # =============================================================================
-from matplotlib import cm
+import matplotlib
+import numpy as np
+import tensorflow as tf
 from PIL import Image
 from tensorflow.keras.models import Model
 
@@ -102,9 +101,15 @@ def find_last_conv_layer(model: Model) -> str:
             for nested_layer in reversed(layer.layers):
                 if isinstance(nested_layer, tf.keras.layers.Conv2D):
                     output_shape = getattr(layer, "output_shape", None)
+                    if output_shape is None and hasattr(layer, "output"):
+                        output_shape = getattr(layer.output, "shape", None)
                     if output_shape is not None and len(output_shape) == 4:
                         # The nested model output stays connected to the outer
-                        # graph, unlike its internal symbolic layer outputs.
+                        # graph and yields the final spatial feature map.
+                        logger.info(
+                            "Grad-CAM using nested model layer: %s",
+                            layer.name,
+                        )
                         return layer.name
                     logger.info(
                         "Nested convolution layer found in model: %s",
@@ -122,6 +127,38 @@ def find_last_conv_layer(model: Model) -> str:
 # HEATMAP GENERATION
 # =============================================================================
 
+def _forward_last_layer_logits(
+    layer: tf.keras.layers.Layer,
+    inputs: tf.Tensor,
+) -> tuple[tf.Tensor, tf.Tensor]:
+    """Return ``(logits, probabilities)`` for the final classification layer."""
+
+    if isinstance(layer, tf.keras.layers.Dense):
+        activation_name = getattr(layer.activation, "__name__", "")
+        if activation_name in ("sigmoid", "softmax"):
+            logits = tf.linalg.matmul(inputs, layer.kernel)
+            if layer.use_bias and layer.bias is not None:
+                logits = tf.nn.bias_add(logits, layer.bias)
+            probs = (
+                tf.sigmoid(logits)
+                if activation_name == "sigmoid"
+                else tf.nn.softmax(logits, axis=-1)
+            )
+            return logits, probs
+
+    try:
+        outputs = layer(inputs, training=False)
+    except TypeError:
+        outputs = layer(inputs)
+
+    if outputs.shape[-1] == 1:
+        prob = tf.clip_by_value(outputs, 1e-7, 1.0 - 1e-7)
+        logits = tf.math.log(prob / (1.0 - prob))
+        return logits, outputs
+
+    return outputs, outputs
+
+
 def generate_heatmap(
     model: Model,
     image: np.ndarray,
@@ -138,31 +175,83 @@ def generate_heatmap(
         or find_last_conv_layer(model)
     )
 
-    grad_model = tf.keras.models.Model(
-        inputs=model.inputs,
-        outputs=[
-            model.get_layer(layer_name).output,
-            model.output,
-        ],
-    )
+    image_tensor = tf.convert_to_tensor(image, dtype=tf.float32)
+    if image_tensor.ndim == 3:
+        image_tensor = tf.expand_dims(image_tensor, axis=0)
+
+    execution_layers = [
+        layer
+        for layer in model.layers
+        if not isinstance(layer, tf.keras.layers.InputLayer)
+    ]
 
     with tf.GradientTape() as tape:
-        conv_outputs, predictions = grad_model(image)
+        x = image_tensor
+        conv_outputs = None
+
+        # Forward layer-by-layer with training=False so Keras 3 nested models
+        # (such as MobileNetV3Small) and data_augmentation layers do not fail
+        # with disconnected multi-output Functional graph errors.
+        for idx, layer in enumerate(execution_layers):
+            is_last_layer = idx == len(execution_layers) - 1
+            is_penultimate_before_activation = (
+                idx == len(execution_layers) - 2
+                and isinstance(execution_layers[-1], tf.keras.layers.Activation)
+                and getattr(execution_layers[-1].activation, "__name__", "")
+                in ("sigmoid", "softmax")
+            )
+
+            if is_last_layer or is_penultimate_before_activation:
+                logits, predictions = _forward_last_layer_logits(layer, x)
+                x = logits
+                if layer.name == layer_name:
+                    conv_outputs = x
+                    tape.watch(conv_outputs)
+                if is_penultimate_before_activation:
+                    # Skip the trailing sigmoid/softmax Activation layer so
+                    # gradients flow through pre-activation logits cleanly.
+                    break
+            else:
+                try:
+                    x = layer(x, training=False)
+                except TypeError:
+                    x = layer(x)
+
+                if layer.name == layer_name:
+                    conv_outputs = x
+                    tape.watch(conv_outputs)
+
+        if conv_outputs is None:
+            raise ValueError(
+                f"Layer '{layer_name}' was not executed during model forward pass."
+            )
 
         # -------------------------------------------------------------
         # Handle binary sigmoid models and multi-class softmax models
+        # using unsaturated pre-activation logits.
         # -------------------------------------------------------------
-        binary_fresh_target = predictions.shape[-1] == 1 and class_index == 1
-        if predictions.shape[-1] == 1:
-            # Binary sigmoid output represents CLASS_NAMES[0]. The opposite
-            # class is explained by inverting its signed activation map below.
-            class_channel = predictions[:, 0]
-        else:
-            # Multi-class classifier (softmax)
+        num_outputs = int(logits.shape[-1])
+        if num_outputs == 1:
             if class_index is None:
-                class_index = int(tf.argmax(predictions[0]))
+                target_class = 1 if float(predictions[0, 0]) >= 0.5 else 0
+            else:
+                if class_index not in (0, 1):
+                    raise ValueError(
+                        f"Invalid binary class_index {class_index}; expected 0 or 1."
+                    )
+                target_class = class_index
+            class_channel = logits[:, 0] if target_class == 1 else -logits[:, 0]
+        else:
+            if class_index is None:
+                target_class = int(tf.argmax(predictions[0]))
+            else:
+                if not 0 <= class_index < num_outputs:
+                    raise ValueError(
+                        f"Invalid class_index {class_index} for {num_outputs} classes."
+                    )
+                target_class = class_index
 
-            class_channel = predictions[:, class_index]
+            class_channel = logits[:, target_class]
 
     gradients = tape.gradient(class_channel, conv_outputs)
 
@@ -183,11 +272,6 @@ def generate_heatmap(
         conv_outputs * pooled_gradients,
         axis=-1,
     )
-
-    # For a sigmoid binary model, the output is CLASS_NAMES[0]. Invert the
-    # signed map to visualize evidence for CLASS_NAMES[1] before applying ReLU.
-    if binary_fresh_target:
-        heatmap = -heatmap
 
     # Apply ReLU
     heatmap = tf.maximum(heatmap, 0)
@@ -216,11 +300,12 @@ def overlay_heatmap(
 ) -> Image.Image:
     """Overlay a Grad-CAM heatmap onto an image."""
 
-    # Convert heatmap to 0-255 range
-    heatmap_uint8 = np.uint8(255 * heatmap)
+    # Convert heatmap to 0-255 range safely
+    clean_heatmap = np.nan_to_num(heatmap, nan=0.0, posinf=1.0, neginf=0.0)
+    heatmap_uint8 = np.uint8(255 * np.clip(clean_heatmap, 0.0, 1.0))
 
     # Apply JET colormap
-    colormap = cm.get_cmap("jet")
+    colormap = matplotlib.colormaps["jet"]
 
     colored_heatmap = colormap(np.arange(256))[:, :3]
 
@@ -230,7 +315,10 @@ def overlay_heatmap(
         np.uint8(colored_heatmap * 255)
     )
 
-    heatmap_image = heatmap_image.resize(original_image.size)
+    heatmap_image = heatmap_image.resize(
+        original_image.size,
+        resample=Image.Resampling.BICUBIC,
+    )
 
     blended = Image.blend(
         original_image.convert("RGB"),
@@ -339,17 +427,23 @@ class GradCAM:
         original_image: Image.Image,
         preprocessed_image: np.ndarray,
         alpha: float = 0.4,
+        class_index: int | None = None,
     ) -> Image.Image:
         """Generate heatmap and overlay in one step."""
 
-        heatmap = self.generate_heatmap(preprocessed_image)
+        heatmap = self.generate_heatmap(
+            preprocessed_image,
+            class_index=class_index,
+        )
 
         return self.overlay(
             original_image=original_image,
             heatmap=heatmap,
             alpha=alpha,
-         )
-        # =============================================================================
+        )
+
+
+# =============================================================================
 # PUBLIC EXPORTS
 # =============================================================================
 

@@ -31,28 +31,45 @@ def get_global_styles(theme: dict) -> str:
         --background: {theme['background']};
         --surface: {theme['surface']};
         --text: {theme['text']};
+        --muted-text: {theme.get('muted_text', '#64748B')};
         --accent: {theme['accent']};
         --border: {theme.get('border', '#E5E7EB')};
+        --button-bg: {theme.get('button_bg', theme['primary'])};
+        --button-text: {theme.get('button_text', '#FFFFFF')};
+        --hero-start: {theme.get('hero_start', theme['primary'])};
+        --hero-end: {theme.get('hero_end', theme['accent'])};
+        --code-bg: {theme.get('code_bg', theme['secondary'])};
 
-        --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05);
-        --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.08);
-        --shadow-lg: 0 10px 25px rgba(0, 0, 0, 0.12);
+        --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.25);
+        --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.30);
+        --shadow-lg: 0 8px 20px rgba(0, 0, 0, 0.38);
 
         --radius-sm: 10px;
-        --radius-md: 16px;
-        --radius-lg: 22px;
+        --radius-md: 14px;
+        --radius-lg: 18px;
     }}
 
 
     /* ================================================================
-       GLOBAL RESET
+       GLOBAL RESET & STREAMLIT SURFACE OVERRIDES
     ================================================================ */
-    html, body, [class*="css"] {{
+    html, body, .stApp {{
         font-family: 'Inter', sans-serif;
     }}
 
     .stApp {{
         background: var(--background);
+        color: var(--text);
+        color-scheme: {theme.get('mode', 'light')};
+    }}
+
+    header[data-testid="stHeader"] {{
+        background-color: var(--background);
+        color: var(--text);
+    }}
+
+    header[data-testid="stHeader"] button,
+    header[data-testid="stHeader"] a {{
         color: var(--text);
     }}
 
@@ -68,7 +85,7 @@ def get_global_styles(theme: dict) -> str:
     ================================================================ */
     h1 {{
         color: var(--primary) !important;
-        font-size: 3rem !important;
+        font-size: 2.65rem !important;
         font-weight: 800 !important;
         letter-spacing: -0.03em !important;
         margin-bottom: 0.5rem !important;
@@ -76,7 +93,7 @@ def get_global_styles(theme: dict) -> str:
 
     h2 {{
         color: var(--primary) !important;
-        font-size: 2rem !important;
+        font-size: 1.85rem !important;
         font-weight: 700 !important;
         margin-top: 1.5rem !important;
     }}
@@ -87,27 +104,49 @@ def get_global_styles(theme: dict) -> str:
         font-weight: 600 !important;
     }}
 
-    p, li, span, label {{
+    .stMarkdown p,
+    .stMarkdown li,
+    [data-testid="stWidgetLabel"] p,
+    [data-testid="stWidgetLabel"] label,
+    [data-testid="stCaptionContainer"] {{
         color: var(--text);
         line-height: 1.65;
+    }}
+
+    [data-testid="stCaptionContainer"] {{
+        color: var(--muted-text) !important;
+    }}
+
+    code {{
+        background-color: var(--code-bg) !important;
+        color: var(--primary) !important;
+        padding: 0.15rem 0.4rem;
+        border-radius: 6px;
+    }}
+
+    hr {{
+        border-color: var(--border) !important;
     }}
 
 
     /* ================================================================
        HERO SECTION
     ================================================================ */
-    .hero-container {{
-        background: linear-gradient(135deg, var(--primary) 0%, var(--accent) 100%);
+    .hero-container,
+    .hero-section {{
+        background: linear-gradient(135deg, var(--hero-start) 0%, var(--hero-end) 100%);
+        border: 1px solid var(--border);
         border-radius: var(--radius-lg);
-        padding: 3rem 2.5rem;
-        color: white;
-        margin-bottom: 2rem;
-        box-shadow: var(--shadow-lg);
+        padding: 2.25rem 2rem;
+        color: #FFFFFF;
+        margin-bottom: 1.75rem;
+        box-shadow: var(--shadow-md);
         position: relative;
         overflow: hidden;
     }}
 
-    .hero-container::before {{
+    .hero-container::before,
+    .hero-section::before {{
         content: '';
         position: absolute;
         top: -50px;
@@ -118,31 +157,35 @@ def get_global_styles(theme: dict) -> str:
         border-radius: 50%;
     }}
 
-    .hero-title {{
-        color: white !important;
-        font-size: 3rem !important;
+    .hero-title,
+    .hero-section h1 {{
+        color: #FFFFFF !important;
+        font-size: 2.75rem !important;
         font-weight: 800 !important;
         margin-bottom: 0.75rem !important;
     }}
 
-    .hero-subtitle {{
+    .hero-subtitle,
+    .hero-section p {{
         color: rgba(255, 255, 255, 0.92) !important;
-        font-size: 1.1rem;
+        font-size: 1.08rem;
         max-width: 760px;
-        margin-bottom: 1rem;
+        margin-bottom: 0.25rem;
     }}
 
 
     /* ================================================================
        PROFESSIONAL CARDS
     ================================================================ */
-    .card {{
+    .card,
+    .theme-card {{
         background: var(--surface);
         border: 1px solid var(--border);
         border-radius: var(--radius-md);
         padding: 1.5rem;
         box-shadow: var(--shadow-md);
         margin-bottom: 1.25rem;
+        color: var(--text);
         transition: transform 0.2s ease, box-shadow 0.2s ease;
     }}
 
@@ -169,6 +212,24 @@ def get_global_styles(theme: dict) -> str:
         padding: 2rem;
         text-align: center;
         margin: 1.5rem 0;
+        color: var(--text);
+    }}
+
+    [data-testid="stFileUploaderDropzone"] {{
+        background-color: var(--surface) !important;
+        border: 2px dashed var(--primary) !important;
+        border-radius: 14px !important;
+        color: var(--text) !important;
+    }}
+
+    [data-testid="stFileUploaderDropzone"] * {{
+        color: var(--text);
+    }}
+
+    [data-testid="stFileUploaderDropzone"] button {{
+        background: var(--button-bg) !important;
+        color: var(--button-text) !important;
+        border: none !important;
     }}
 
     .upload-icon {{
@@ -188,52 +249,118 @@ def get_global_styles(theme: dict) -> str:
        RESULT STATUS CARDS
     ================================================================ */
     .result-fresh {{
-        background: linear-gradient(135deg, #ECFDF5 0%, #D1FAE5 100%);
-        border-left: 6px solid #10B981;
+        background: {theme.get('fresh_bg', 'linear-gradient(135deg, #ECFDF5 0%, #D1FAE5 100%)')};
+        border-left: 6px solid {theme.get('fresh_border', '#10B981')};
         border-radius: var(--radius-md);
         padding: 1.25rem;
         margin: 1rem 0;
+        color: {theme.get('fresh_text', '#065F46')};
+    }}
+
+    .result-fresh h3,
+    .result-fresh p,
+    .result-fresh b {{
+        color: {theme.get('fresh_text', '#065F46')} !important;
     }}
 
     .result-formalin {{
-        background: linear-gradient(135deg, #FEF2F2 0%, #FEE2E2 100%);
-        border-left: 6px solid #EF4444;
+        background: {theme.get('formalin_bg', 'linear-gradient(135deg, #FEF2F2 0%, #FEE2E2 100%)')};
+        border-left: 6px solid {theme.get('formalin_border', '#EF4444')};
         border-radius: var(--radius-md);
         padding: 1.25rem;
         margin: 1rem 0;
+        color: {theme.get('formalin_text', '#991B1B')};
+    }}
+
+    .result-formalin h3,
+    .result-formalin p,
+    .result-formalin b {{
+        color: {theme.get('formalin_text', '#991B1B')} !important;
     }}
 
 
     /* ================================================================
-       METRICS
+       METRICS & CONTAINERS
     ================================================================ */
     div[data-testid="stMetric"] {{
         background: var(--surface);
         border: 1px solid var(--border);
+        border-left: 5px solid var(--primary);
         border-radius: var(--radius-md);
         padding: 1rem 1.2rem;
         box-shadow: var(--shadow-sm);
+    }}
+
+    div[data-testid="stMetricLabel"] p,
+    div[data-testid="stMetricLabel"] {{
+        color: var(--muted-text) !important;
+    }}
+
+    div[data-testid="stMetricValue"] {{
+        color: var(--text) !important;
+    }}
+
+    div[data-testid="stExpander"] {{
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        color: var(--text);
+    }}
+
+    div[data-testid="stExpander"] summary,
+    div[data-testid="stExpander"] summary p {{
+        color: var(--text) !important;
+    }}
+
+    div[data-baseweb="select"] > div {{
+        background-color: var(--secondary) !important;
+        border-color: var(--border) !important;
+        color: var(--text) !important;
+    }}
+
+    div[data-baseweb="select"] span,
+    div[data-baseweb="select"] div {{
+        color: var(--text) !important;
+    }}
+
+    div[data-baseweb="popover"] ul,
+    div[data-baseweb="menu"] {{
+        background-color: var(--surface) !important;
+        border: 1px solid var(--border) !important;
+    }}
+
+    div[data-baseweb="popover"] li,
+    div[data-baseweb="menu"] li {{
+        color: var(--text) !important;
+    }}
+
+    div[data-baseweb="popover"] li:hover,
+    div[data-baseweb="menu"] li:hover {{
+        background-color: var(--secondary) !important;
     }}
 
 
     /* ================================================================
        BUTTONS
     ================================================================ */
-    .stButton > button {{
-        background: linear-gradient(135deg, var(--primary) 0%, var(--accent) 100%);
-        color: white;
+    .stButton > button,
+    .stDownloadButton > button {{
+        background: linear-gradient(135deg, var(--button-bg) 0%, var(--accent) 100%);
+        color: var(--button-text) !important;
         border: none;
         border-radius: 12px;
-        padding: 0.75rem 1.4rem;
+        padding: 0.65rem 1.25rem;
         font-weight: 700;
         font-size: 0.95rem;
         box-shadow: var(--shadow-sm);
         transition: all 0.2s ease;
     }}
 
-    .stButton > button:hover {{
+    .stButton > button:hover,
+    .stDownloadButton > button:hover {{
         transform: translateY(-1px);
         box-shadow: var(--shadow-md);
+        filter: brightness(1.06);
     }}
 
 
@@ -243,6 +370,14 @@ def get_global_styles(theme: dict) -> str:
     section[data-testid="stSidebar"] {{
         background: var(--surface);
         border-right: 1px solid var(--border);
+        color: var(--text);
+    }}
+
+    section[data-testid="stSidebar"] .stMarkdown p,
+    section[data-testid="stSidebar"] .stMarkdown li,
+    section[data-testid="stSidebar"] label,
+    section[data-testid="stSidebar"] [data-testid="stWidgetLabel"] p {{
+        color: var(--text) !important;
     }}
 
 
@@ -254,8 +389,7 @@ def get_global_styles(theme: dict) -> str:
         margin-top: 3rem;
         padding-top: 1.5rem;
         border-top: 1px solid var(--border);
-        color: var(--text);
-        opacity: 0.75;
+        color: var(--muted-text);
         font-size: 0.9rem;
     }}
 
@@ -363,21 +497,21 @@ def get_interactive_styles(theme: dict) -> str:
     }}
 
     .badge-high {{
-        background: rgba(16, 185, 129, 0.15);
-        color: #047857;
-        border: 1px solid rgba(16, 185, 129, 0.3);
+        background: {theme.get('badge_high_bg', 'rgba(16, 185, 129, 0.15)')};
+        color: {theme.get('badge_high_text', '#047857')};
+        border: 1px solid rgba(16, 185, 129, 0.35);
     }}
 
     .badge-medium {{
-        background: rgba(245, 158, 11, 0.15);
-        color: #B45309;
-        border: 1px solid rgba(245, 158, 11, 0.3);
+        background: {theme.get('badge_medium_bg', 'rgba(245, 158, 11, 0.15)')};
+        color: {theme.get('badge_medium_text', '#B45309')};
+        border: 1px solid rgba(245, 158, 11, 0.35);
     }}
 
     .badge-low {{
-        background: rgba(239, 68, 68, 0.15);
-        color: #B91C1C;
-        border: 1px solid rgba(239, 68, 68, 0.3);
+        background: {theme.get('badge_low_bg', 'rgba(239, 68, 68, 0.15)')};
+        color: {theme.get('badge_low_text', '#B91C1C')};
+        border: 1px solid rgba(239, 68, 68, 0.35);
     }}
 
 
@@ -822,18 +956,18 @@ def get_responsive_styles(theme: dict) -> str:
     }}
 
     .status-ready {{
-        background: rgba(16, 185, 129, 0.12);
-        color: #047857;
+        background: {theme.get('status_ready_bg', 'rgba(16, 185, 129, 0.12)')};
+        color: {theme.get('status_ready_text', '#047857')};
     }}
 
     .status-processing {{
-        background: rgba(59, 130, 246, 0.12);
-        color: #1D4ED8;
+        background: {theme.get('status_processing_bg', 'rgba(59, 130, 246, 0.12)')};
+        color: {theme.get('status_processing_text', '#1D4ED8')};
     }}
 
     .status-warning {{
-        background: rgba(245, 158, 11, 0.12);
-        color: #B45309;
+        background: {theme.get('status_warning_bg', 'rgba(245, 158, 11, 0.12)')};
+        color: {theme.get('status_warning_text', '#B45309')};
     }}
 
     </style>

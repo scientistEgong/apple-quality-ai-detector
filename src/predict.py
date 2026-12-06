@@ -60,15 +60,13 @@ from src.config import (
     MODELS,
     get_model_path,
 )
-
-
 from src.helpers import (
     format_confidence,
     print_error,
     print_info,
     print_success,
 )
-from src.preprocess import prepare_image_for_prediction
+from src.preprocess import prepare_image_for_model
 
 # =============================================================================
 # LOGGER
@@ -104,7 +102,7 @@ def load_model(model_name: str = DEFAULT_MODEL) -> Model:
 
     print_info(f"Loading model: {model_name}")
 
-    model = tf.keras.models.load_model(model_path)
+    model = tf.keras.models.load_model(model_path, compile=False)
 
     _MODEL_CACHE[model_name] = model
 
@@ -163,14 +161,14 @@ def process_binary_probabilities(
 
     probabilities = validate_prediction_output(probabilities)
 
-    # Sigmoid output: [p]
+    # Sigmoid output: [p] where p = P(class 1) = P("Fresh")
     if probabilities.size == 1:
-        formalin_probability = float(probabilities[0])
-        fresh_probability = 1.0 - formalin_probability
+        fresh_probability = float(np.clip(probabilities[0], 0.0, 1.0))
+        formalin_probability = 1.0 - fresh_probability
 
         return {
-            "Formalin-mixed": formalin_probability,
-            "Fresh": fresh_probability,
+            CLASS_NAMES[0]: formalin_probability,
+            CLASS_NAMES[1]: fresh_probability,
         }
 
     # Softmax output: [p_formalin, p_fresh]
@@ -232,9 +230,9 @@ def predict_image(
         model = load_model(model_name)
 
         # -------------------------------------------------------------
-        # Preprocess image
+        # Preprocess image to match model input shape and scaling
         # -------------------------------------------------------------
-        processed_image = prepare_image_for_prediction(image)
+        processed_image = prepare_image_for_model(image, model)
 
         logger.info(
             "Running prediction using model: %s",
@@ -242,9 +240,10 @@ def predict_image(
         )
 
         # -------------------------------------------------------------
-        # Run inference
+        # Run inference directly via call() to avoid tf.function retracing
+        # across models with differing input shapes.
         # -------------------------------------------------------------
-        raw_output = model.predict(processed_image, verbose=0)
+        raw_output = np.asarray(model(processed_image, training=False))
 
         # -------------------------------------------------------------
         # Convert to probabilities
@@ -318,19 +317,23 @@ def predict_with_best_model(image: Any) -> dict[str, Any]:
 
     comparison_results = compare_models(image)
 
-    if not comparison_results:
+    successful_results = [
+        res for res in comparison_results.values() if "error" not in res
+    ]
+
+    if not successful_results:
         raise RuntimeError("No models available for comparison.")
 
     best_result = max(
-        comparison_results,
+        successful_results,
         key=lambda result: result.get("confidence", 0.0),
     )
 
     return {
         **best_result,
         "selection_mode": "best_model",
-        "models_evaluated": len(comparison_results),
-        "all_predictions": comparison_results,
+        "models_evaluated": len(successful_results),
+        "all_predictions": successful_results,
     }
 
 
@@ -412,9 +415,21 @@ def get_available_model_names() -> list[str]:
 
     return [
         name
-        for name in MODEL_METADATA.keys()
+        for name in MODELS.keys()
         if model_exists(name)
     ]
+
+
+def validate_models() -> list[str]:
+    """Verify that registered models exist on disk and return available names."""
+
+    available = get_available_model_names()
+    missing = [name for name in MODELS if name not in available]
+    if missing:
+        logger.warning("Missing model files for: %s", ", ".join(missing))
+    if not available:
+        raise FileNotFoundError("No registered model files were found on disk.")
+    return available
 
 
 # =============================================================================
@@ -490,12 +505,17 @@ def predict_with_gradcam(
 
     # Load model and prepare image
     model = load_model(model_name)
-    processed_image = prepare_image_for_prediction(image)
+    processed_image = prepare_image_for_model(image, model)
 
-    # Generate Grad-CAM
+    # Generate Grad-CAM for the predicted class
     gradcam = GradCAM(model)
+    class_index = (
+        CLASS_NAMES.index(result["predicted_class"])
+        if result.get("predicted_class") in CLASS_NAMES
+        else None
+    )
 
-    heatmap = gradcam.generate_heatmap(processed_image)
+    heatmap = gradcam.generate_heatmap(processed_image, class_index=class_index)
 
     overlay = gradcam.overlay(image, heatmap)
 
@@ -591,6 +611,7 @@ __all__.extend([
         
     "get_available_model_names",
     "model_exists",
+    "validate_models",
     
     "predict_with_best_model",
     "predict_with_selected_model",

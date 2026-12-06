@@ -82,6 +82,7 @@ import argparse
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 from src.config import (
     API_HOST,
@@ -260,8 +261,6 @@ def print_separator() -> None:
 # folders before runtime.
 #
 # =============================================================================
-
-from pathlib import Path
 
 
 def verify_project_structure() -> bool:
@@ -631,25 +630,6 @@ def main() -> None:
         interactive_menu()
 
         return
-
-    launchers = {"api": run_api, "app": run_app, "all": run_all}
-
-    print_info(f"Selected Mode : {arguments.target.upper()}")
-
-    print_separator()
-
-    try:
-        launchers[arguments.target]()
-
-    except KeyboardInterrupt:
-        print()
-
-        print_warning("Launcher interrupted.")
-
-    except Exception as error:
-        print_error(str(error))
-
-        sys.exit(1)
 
     launchers = {"api": run_api, "app": run_app, "all": run_all}
 

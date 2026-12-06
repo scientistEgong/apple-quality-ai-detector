@@ -39,6 +39,7 @@ from PIL import Image, UnidentifiedImageError
 from src.config import (
     ALLOWED_IMAGE_TYPES,
     DEFAULT_MODEL,
+    MAX_FILE_SIZE_MB,
     MODELS,
 )
 
@@ -46,7 +47,7 @@ from src.config import (
 # CONSTANTS
 # =============================================================================
 
-MAX_UPLOAD_SIZE_MB: Final[int] = 10
+MAX_UPLOAD_SIZE_BYTES: Final[int] = MAX_FILE_SIZE_MB * 1024 * 1024
 
 SUPPORTED_FORMATS_MESSAGE: Final[str] = (
     f"Supported formats: {', '.join(ALLOWED_IMAGE_TYPES)}"
@@ -136,6 +137,12 @@ async def load_uploaded_image(
             raise HTTPException(
                 status_code=400,
                 detail="Uploaded file is empty.",
+            )
+
+        if len(contents) > MAX_UPLOAD_SIZE_BYTES:
+            raise HTTPException(
+                status_code=413,
+                detail=f"Uploaded file exceeds maximum size of {MAX_FILE_SIZE_MB} MB.",
             )
 
         image = Image.open(BytesIO(contents))

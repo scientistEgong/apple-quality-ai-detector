@@ -32,11 +32,11 @@ No AI logic is implemented here.
 from __future__ import annotations
 
 from io import BytesIO
-from typing import Any, cast
 
-from fastapi import APIRouter, Depends, UploadFile
+from fastapi import APIRouter, Depends, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
 
+import src.predict as predict_module
 from api.dependencies import (
     load_uploaded_image,
     validate_model_name,
@@ -45,17 +45,10 @@ from api.dependencies import (
 from api.schemas import HealthResponse, ModelInfo, PredictionResponse
 from src.config import API_VERSION, CLASS_NAMES, DEFAULT_MODEL, get_available_models
 from src.gradcam import GradCAM
-from src.predict import model_exists, load_model
-import src.predict as predict_module
+from src.predict import get_available_model_names, load_model, model_exists
+from src.preprocess import prepare_image_for_model
 
-
-predict_with_selected_model = getattr(
-    predict_module,
-    "predict_with_selected_model",
-)
-
-
-from src.preprocess import prepare_image_for_prediction
+predict_with_selected_model = predict_module.predict_with_selected_model
 
 # =============================================================================
 # ROUTER
@@ -83,7 +76,7 @@ async def health_check() -> HealthResponse:
     return HealthResponse(
         status="healthy",
         version=API_VERSION,
-        models_loaded=len(get_available_models()),
+        models_loaded=len(get_available_model_names()),
     )
 
 # =============================================================================
@@ -156,14 +149,16 @@ async def predict_combined(
 
     image = await load_uploaded_image(file)
 
+    comparison_results = predict_module.compare_models(image)
     results = [
-        predict_with_selected_model(image=image, model_name=model_name)
-        for model_name in get_available_models()
-        if model_exists(model_name)
+        res for res in comparison_results.values() if "error" not in res
     ]
 
     if not results:
-        raise RuntimeError("No available models found.")
+        raise HTTPException(
+            status_code=503,
+            detail="No available models found.",
+        )
 
     result = max(results, key=lambda prediction: prediction.get("confidence", 0))
 
@@ -178,7 +173,7 @@ async def predict_combined(
         is_confident=result["is_confident"],
         selection_mode="best_model",
         models_evaluated=len(results),
-        all_predictions=results,
+        all_predictions=list(comparison_results.values()),
     )
 
 # =============================================================================
@@ -199,23 +194,34 @@ async def generate_gradcam(
     Generate a Grad-CAM visualization for an uploaded image.
     """
 
+    if class_index is not None and not 0 <= class_index < len(CLASS_NAMES):
+        raise HTTPException(
+            status_code=400,
+            detail=f"Invalid class_index {class_index}; expected 0..{len(CLASS_NAMES) - 1}.",
+        )
+
     # Load image from request
     image = await load_uploaded_image(file)
 
-    # Load the selected model directly
-    model = load_model(model_name)
-
-    # Prepare image for Grad-CAM
-    processed_image = prepare_image_for_prediction(image)
-
     try:
+        # Load the selected model directly
+        model = load_model(model_name)
+
+        # Prepare image for Grad-CAM
+        processed_image = prepare_image_for_model(image, model)
+
         # Create Grad-CAM helper
         gradcam = GradCAM(model)
 
         # Generate heatmap
         if class_index is None:
             prediction = predict_with_selected_model(image=image, model_name=model_name)
-            class_index = CLASS_NAMES.index(prediction["predicted_class"])
+            predicted_label = prediction.get("predicted_class")
+            class_index = (
+                CLASS_NAMES.index(predicted_label)
+                if predicted_label in CLASS_NAMES
+                else None
+            )
         heatmap = gradcam.generate_heatmap(processed_image, class_index=class_index)
 
         # Overlay heatmap on original image
@@ -225,9 +231,12 @@ async def generate_gradcam(
             alpha=0.4,
         )
 
+    except HTTPException:
+        raise
     except Exception as error:
-        raise RuntimeError(
-            f"Grad-CAM could not be generated for model '{model_name}': {error}"
+        raise HTTPException(
+            status_code=500,
+            detail=f"Grad-CAM could not be generated for model '{model_name}': {error}",
         ) from error
 
     # Convert to PNG stream

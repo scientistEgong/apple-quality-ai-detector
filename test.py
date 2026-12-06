@@ -1,168 +1,122 @@
-
 """
 AppleGuard AI — Grad-CAM Test Script
 Tests the complete Grad-CAM pipeline using the exported API from gradcam.py
 """
 
+from __future__ import annotations
+
 from pathlib import Path
 
+import numpy as np
 import tensorflow as tf
 from PIL import Image
 
 from src.config import (
-    MODEL_PATH,
+    CLASS_NAMES,
+    get_default_model_path,
 )
 from src.gradcam import (
     GradCAM,
     array_to_image,
     find_last_conv_layer,
     generate_heatmap,
-    image_to_array,
     overlay_heatmap,
     save_gradcam,
     validate_gradcam_enabled,
 )
-from src.preprocess import preprocess_image
-
-# =============================================================================
-# CONFIGURATION
-# =============================================================================
-
-TEST_IMAGE = Path("test_images/apple.jpg")
-OUTPUT_DIR = Path("outputs")
-OUTPUT_DIR.mkdir(exist_ok=True)
+from src.preprocess import prepare_image_for_model
 
 
-# =============================================================================
-# VALIDATION
-# =============================================================================
+def main() -> None:
+    """Run an end-to-end Grad-CAM verification against the default model."""
 
-print("=" * 60)
-print("APPLEGUARD AI — GRAD-CAM TEST")
-print("=" * 60)
+    test_image = Path("test_images/apple.png")
+    output_dir = Path("outputs")
+    output_dir.mkdir(exist_ok=True)
 
-validate_gradcam_enabled()
-print("[INFO] Grad-CAM is enabled")
+    print("=" * 60)
+    print("APPLEGUARD AI — GRAD-CAM TEST")
+    print("=" * 60)
 
-if not TEST_IMAGE.exists():
-    raise FileNotFoundError(
-        f"Test image not found: {TEST_IMAGE}\\n"
-        "Create a folder named 'test_images' and place an apple image inside it."
+    validate_gradcam_enabled()
+    print("[INFO] Grad-CAM is enabled")
+
+    if not test_image.exists():
+        raise FileNotFoundError(
+            f"Test image not found: {test_image}\n"
+            "Create a folder named 'test_images' and place an apple image inside it."
+        )
+
+    model_path = get_default_model_path()
+    print(f"[INFO] Loading model: {model_path}")
+    model = tf.keras.models.load_model(model_path, compile=False)
+    print("[INFO] Model loaded successfully")
+
+    last_conv_layer = find_last_conv_layer(model)
+    print(f"[INFO] Last convolutional layer: {last_conv_layer}")
+
+    print(f"[INFO] Loading image: {test_image}")
+    original_image = Image.open(test_image).convert("RGB")
+
+    input_tensor = prepare_image_for_model(original_image, model)
+    print(f"[INFO] Input tensor shape: {input_tensor.shape}")
+
+    predictions = np.asarray(model(input_tensor, training=False))
+    if predictions.shape[-1] == 1:
+        prob = float(predictions[0][0])
+        predicted_index = 1 if prob >= 0.5 else 0
+    else:
+        predicted_index = int(np.argmax(predictions[0]))
+
+    print(
+        f"[INFO] Predicted class: {CLASS_NAMES[predicted_index]} "
+        f"(index={predicted_index})"
     )
 
+    heatmap = generate_heatmap(
+        model=model,
+        image=input_tensor,
+        last_conv_layer_name=last_conv_layer,
+        class_index=predicted_index,
+    )
+    print(f"[INFO] Heatmap generated: {heatmap.shape}")
 
-# =============================================================================
-# LOAD MODEL
-# =============================================================================
+    overlay_image = overlay_heatmap(
+        original_image=original_image,
+        heatmap=heatmap,
+        alpha=0.4,
+    )
+    print("[INFO] Overlay created successfully")
+    print(f"[INFO] Overlay size: {overlay_image.size}")
 
-print(f"[INFO] Loading model: {MODEL_PATH}")
-model = tf.keras.models.load_model(MODEL_PATH)
-print("[INFO] Model loaded successfully")
+    overlay_path = output_dir / "gradcam_overlay.png"
+    heatmap_path = output_dir / "gradcam_heatmap.png"
 
+    overlay_image.save(overlay_path)
+    save_gradcam(array_to_image(heatmap), heatmap_path)
 
-# =============================================================================
-# FIND LAST CONVOLUTIONAL LAYER
-# =============================================================================
+    print("[INFO] Testing GradCAM class API...")
+    gradcam = GradCAM(model)
+    class_overlay = gradcam.generate_overlay(
+        original_image=original_image,
+        preprocessed_image=input_tensor,
+        alpha=0.4,
+        class_index=predicted_index,
+    )
 
-last_conv_layer = find_last_conv_layer(model)
-print(f"[INFO] Last convolutional layer: {last_conv_layer}")
+    class_overlay_path = output_dir / "gradcam_class_overlay.png"
+    class_overlay.save(class_overlay_path)
+    print("[INFO] GradCAM class API test successful")
 
-
-# =============================================================================
-# LOAD AND PREPROCESS IMAGE
-# =============================================================================
-
-print(f"[INFO] Loading image: {TEST_IMAGE}")
-
-original_image = Image.open(TEST_IMAGE).convert("RGB")
-
-input_tensor = preprocess_image(TEST_IMAGE)
-print(f"[INFO] Input tensor shape: {input_tensor.shape}")
-
-
-# =============================================================================
-# RUN PREDICTION
-# =============================================================================
-
-predictions = model.predict(input_tensor, verbose=0)
-predicted_index = int(predictions.argmax())
-
-print(f"[INFO] Predicted class index: {predicted_index}")
-
-
-# =============================================================================
-# GENERATE HEATMAP
-# =============================================================================
-
-heatmap = generate_heatmap(
-    model=model,
-    image_tensor=input_tensor,
-    last_conv_layer_name=last_conv_layer,
-    class_index=predicted_index,
-)
-
-print(f"[INFO] Heatmap generated: {heatmap.shape}")
+    print()
+    print("=" * 60)
+    print("GRAD-CAM TEST COMPLETED SUCCESSFULLY")
+    print("=" * 60)
+    print(f"Overlay image : {overlay_path}")
+    print(f"Heatmap image : {heatmap_path}")
+    print(f"Class overlay : {class_overlay_path}")
+    print("=" * 60)
 
 
-# =============================================================================
-# CREATE OVERLAY
-# =============================================================================
-
-original_array = image_to_array(original_image)
-
-overlay_array = overlay_heatmap(
-    image_array=original_array,
-    heatmap=heatmap,
-    alpha=0.4,
-)
-
-overlay_image = array_to_image(overlay_array)
-
-print("[INFO] Overlay created successfully")
-print(f"[INFO] Overlay size: {overlay_image.size}")
-
-
-# =============================================================================
-# SAVE RESULTS
-# =============================================================================
-
-overlay_path = OUTPUT_DIR / "gradcam_overlay.png"
-heatmap_path = OUTPUT_DIR / "gradcam_heatmap.png"
-
-overlay_image.save(overlay_path)
-save_gradcam(heatmap, heatmap_path)
-
-
-# =============================================================================
-# OPTIONAL CLASS-BASED API TEST
-# =============================================================================
-
-print("[INFO] Testing GradCAM class API...")
-
-gradcam = GradCAM(model)
-
-class_overlay = gradcam.generate(
-    image_path=TEST_IMAGE,
-    class_index=predicted_index,
-    alpha=0.4,
-)
-
-class_overlay_path = OUTPUT_DIR / "gradcam_class_overlay.png"
-class_overlay.save(class_overlay_path)
-
-print("[INFO] GradCAM class API test successful")
-
-
-# =============================================================================
-# FINAL SUMMARY
-# =============================================================================
-
-print()
-print("=" * 60)
-print("GRAD-CAM TEST COMPLETED SUCCESSFULLY")
-print("=" * 60)
-print(f"Overlay image : {overlay_path}")
-print(f"Heatmap image : {heatmap_path}")
-print(f"Class overlay : {class_overlay_path}")
-print("=" * 60)
-
+if __name__ == "__main__":
+    main()

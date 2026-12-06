@@ -38,7 +38,7 @@ import time
 import uuid
 from collections.abc import Generator
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from functools import wraps
 from pathlib import Path
 from typing import Any
@@ -252,15 +252,11 @@ def calculate_sha256(data: bytes | str) -> str:
 # =============================================================================
 
 def format_datetime(dt: datetime | None = None) -> str:
-    """Return a formatted datetime string."""
+    """Return a formatted UTC datetime string."""
 
-    
-    dt = dt or datetime.now(timezone.utc)
+    dt = dt or datetime.now(UTC)
 
-
-
-    
-    return datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+    return dt.strftime("%Y-%m-%d %H:%M:%S UTC")
 
 
 

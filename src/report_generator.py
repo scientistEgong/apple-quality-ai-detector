@@ -17,6 +17,7 @@ Stage 1 Responsibilities
 
 from __future__ import annotations
 
+import csv
 import logging
 from pathlib import Path
 from typing import Any
@@ -42,9 +43,16 @@ from reportlab.platypus import (
 # LOCAL IMPORTS
 # =============================================================================
 from src.config import (
+    GRADCAM_IMAGE_HEIGHT,
+    GRADCAM_IMAGE_WIDTH,
     PROJECT_NAME,
     PROJECT_VERSION,
+    REPORT_AUTHOR,
+    REPORT_IMAGE_HEIGHT,
+    REPORT_IMAGE_WIDTH,
+    REPORT_SUBJECT,
     REPORT_TITLE,
+    REPORTS_CSV_DIR,
     REPORTS_JSON_DIR,
     REPORTS_PDF_DIR,
     SAVE_REPORTS_LOCALLY,
@@ -195,18 +203,6 @@ __all__ = [
     "generate_report_filename",
 ]
 
-
-# =============================================================================
-# STANDARD LIBRARY IMPORTS (ADD THIS AT THE TOP IF NOT PRESENT)
-# =============================================================================
-
-import csv
-
-# =============================================================================
-# CONFIG IMPORTS (ADD THIS TO THE EXISTING CONFIG IMPORTS)
-# =============================================================================
-# Add REPORTS_CSV_DIR to the config import list
-from src.config import REPORTS_CSV_DIR
 
 # =============================================================================
 # INITIALIZE CSV REPORT DIRECTORY
@@ -371,7 +367,7 @@ def generate_batch_csv_report(
             "Prediction Time (s)",
         ])
 
-        for image_name, result in zip(image_names, prediction_results):
+        for image_name, result in zip(image_names, prediction_results, strict=True):
             writer.writerow([
                 image_name,
                 result.get("predicted_class", "Unknown"),
@@ -402,9 +398,15 @@ def generate_report_index() -> dict[str, list[str]]:
         for path in sorted(REPORTS_CSV_DIR.glob("*.csv"))
     ]
 
+    pdf_reports = [
+        str(path.name)
+        for path in sorted(REPORTS_PDF_DIR.glob("*.pdf"))
+    ]
+
     return {
         "json_reports": json_reports,
         "csv_reports": csv_reports,
+        "pdf_reports": pdf_reports,
     }
 
 
@@ -425,7 +427,7 @@ __all__.extend([
 # INITIALIZE PDF REPORT DIRECTORY
 # =============================================================================
 
-# ensure_directory(REPORTS_PDF_DIR)
+ensure_directory(REPORTS_PDF_DIR)
 
 
 # =============================================================================
@@ -435,11 +437,13 @@ __all__.extend([
 def create_pdf_header_table(
     prediction_result: dict[str, Any],
     image_path: str | Path | None = None,
+    image_name: str | None = None,
 ) -> Table:
     """Create the top PDF layout with prediction info on the left and
     the uploaded image on the right."""
 
     info_data = [
+        ["Image", image_name or "uploaded_apple.png"],
         ["Prediction", prediction_result.get("predicted_class", "Unknown")],
         ["Confidence", prediction_result.get("confidence_percentage", "Unknown")],
         ["Model", prediction_result.get("model_name", "Unknown")],
@@ -449,19 +453,25 @@ def create_pdf_header_table(
         ],
     ]
 
-    info_table = Table(info_data, colWidths=[120, 170])
+    info_table = Table(info_data, colWidths=[120, 175])
 
     info_table.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (0, -1), colors.lightgrey),
-        ("GRID", (0, 0), (-1, -1), 1, colors.grey),
-        ("FONTNAME", (0, 0), (-1, -1), "Helvetica"),
+        ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#E2E8F0")),
+        ("TEXTCOLOR", (0, 0), (-1, -1), colors.HexColor("#0F172A")),
+        ("GRID", (0, 0), (-1, -1), 0.75, colors.HexColor("#94A3B8")),
+        ("FONTNAME", (0, 0), (0, -1), "Helvetica-Bold"),
+        ("FONTNAME", (1, 0), (1, -1), "Helvetica"),
         ("FONTSIZE", (0, 0), (-1, -1), 10),
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 6),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 6),
+        ("TOPPADDING", (0, 0), (-1, -1), 5),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
     ]))
 
     if image_path and Path(image_path).exists():
         uploaded_image = RLImage(str(image_path))
-        uploaded_image._restrictSize(140, 140)
+        uploaded_image._restrictSize(REPORT_IMAGE_WIDTH, REPORT_IMAGE_HEIGHT)
     else:
         uploaded_image = Paragraph(
             "<i>No uploaded image available</i>",
@@ -470,13 +480,14 @@ def create_pdf_header_table(
 
     layout = Table(
         [[info_table, uploaded_image]],
-        colWidths=[320, 180],
+        colWidths=[320, 190],
     )
 
     layout.setStyle(TableStyle([
-        ("VALIGN", (0, 0), (-1, -1), "TOP"),
-        ("BOX", (0, 0), (-1, -1), 1, colors.lightgrey),
-        ("INNERGRID", (0, 0), (-1, -1), 0.5, colors.lightgrey),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("ALIGN", (1, 0), (1, 0), "CENTER"),
+        ("BOX", (0, 0), (-1, -1), 1, colors.HexColor("#CBD5E1")),
+        ("INNERGRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#CBD5E1")),
         ("LEFTPADDING", (0, 0), (-1, -1), 8),
         ("RIGHTPADDING", (0, 0), (-1, -1), 8),
         ("TOPPADDING", (0, 0), (-1, -1), 8),
@@ -501,16 +512,20 @@ def create_probability_table(probabilities: dict[str, float]) -> Table:
             f"{probability * 100:.2f}%",
         ])
 
-    table = Table(data, colWidths=[220, 120])
+    table = Table(data, colWidths=[240, 140])
 
     table.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#2E8B57")),
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#0F2942")),
         ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
         ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
-        ("GRID", (0, 0), (-1, -1), 1, colors.grey),
+        ("GRID", (0, 0), (-1, -1), 0.75, colors.HexColor("#94A3B8")),
         ("FONTNAME", (0, 1), (-1, -1), "Helvetica"),
         ("FONTSIZE", (0, 0), (-1, -1), 10),
         ("ALIGN", (1, 1), (1, -1), "RIGHT"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 8),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+        ("TOPPADDING", (0, 0), (-1, -1), 6),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
     ]))
 
     return table
@@ -544,6 +559,9 @@ def generate_pdf_report(
         leftMargin=40,
         topMargin=40,
         bottomMargin=30,
+        title=REPORT_TITLE,
+        author=REPORT_AUTHOR,
+        subject=REPORT_SUBJECT,
     )
 
     styles = getSampleStyleSheet()
@@ -568,6 +586,7 @@ def generate_pdf_report(
     header_table = create_pdf_header_table(
         prediction_result=prediction_result,
         image_path=image_path,
+        image_name=image_name,
     )
 
     elements.append(header_table)
@@ -593,12 +612,18 @@ def generate_pdf_report(
 
     if gradcam_path and Path(gradcam_path).exists():
         elements.append(Paragraph(
-            "<b>Grad-CAM Visualization</b>",
+            "<b>Grad-CAM Explainability Visualization</b>",
             styles["Heading2"],
         ))
+        elements.append(Paragraph(
+            "Highlighted red and yellow regions show the apple surface areas "
+            "that contributed most strongly to the model's prediction.",
+            styles["BodyText"],
+        ))
+        elements.append(Spacer(1, 8))
 
         gradcam_image = RLImage(str(gradcam_path))
-        gradcam_image._restrictSize(460, 260)
+        gradcam_image._restrictSize(GRADCAM_IMAGE_WIDTH, GRADCAM_IMAGE_HEIGHT)
 
         elements.append(gradcam_image)
         elements.append(Spacer(1, 18))

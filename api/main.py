@@ -44,6 +44,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from api.routes import router as api_router
+from src import predict
 from src.config import (
     API_DESCRIPTION,
     API_HOST,
@@ -61,7 +62,6 @@ from src.helpers import (
     print_info,
     print_success,
 )
-from src import predict
 
 # Keep startup compatible with predict modules that do not expose optional
 # model validation yet.

@@ -34,7 +34,7 @@ from __future__ import annotations
 # =============================================================================
 # IMPORTS
 # =============================================================================
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -142,7 +142,7 @@ class PredictionResponse(BaseModel):
     )
 
     timestamp: datetime = Field(
-        default_factory=datetime.utcnow,
+        default_factory=lambda: datetime.now(UTC),
         description="UTC timestamp when the prediction response was generated.",
     )
 
@@ -193,7 +193,7 @@ class HealthResponse(BaseModel):
     )
 
     timestamp: datetime = Field(
-        default_factory=datetime.utcnow,
+        default_factory=lambda: datetime.now(UTC),
         description="UTC timestamp of the health check.",
     )
 

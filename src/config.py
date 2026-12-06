@@ -90,11 +90,15 @@ SIDEBAR_STATE: Final[str] = "expanded"
 # THEME SETTINGS
 # =============================================================================
 
-DEFAULT_THEME: Final[str] = "Blank"
+DEFAULT_THEME: Final[str] = "Deep Blue"
 
-AVAILABLE_THEMES: Final[tuple[str, ...]] = ("Blank",)
+AVAILABLE_THEMES: Final[tuple[str, ...]] = (
+    "Deep Blue",
+    "Navy Blue",
+    "Midnight Black",
+)
 
-ENABLE_THEME_SWITCHING: Final[bool] = False
+ENABLE_THEME_SWITCHING: Final[bool] = True
 
 
 # =============================================================================
@@ -171,7 +175,7 @@ MODELS: Final[dict[str, ModelInfo]] = {
     "Custom CNN": {
         "filename": "apple_quality_cnn_best.keras",
         "author": "Scientist Egong",
-        "architecture": "Custom Convolutional Neural Network",
+        "architecture": "Custom Convolutional Neural Network (224x224)",
         "description": (
             "CNN model developed from scratch for binary classification "
             "of fresh and formalin-mixed apples."
@@ -180,18 +184,45 @@ MODELS: Final[dict[str, ModelInfo]] = {
     "Transfer Learning": {
         "filename": "apple_quality_tl_best.keras",
         "author": "Scientist Egong",
-        "architecture": "MobileNetV3 Feature Extraction",
+        "architecture": "MobileNetV3Small Feature Extraction (224x224)",
         "description": (
-            "Transfer Learning model using MobileNetV3 as a frozen "
+            "Transfer Learning model using MobileNetV3Small as a frozen "
             "feature extractor."
         ),
     },
     "Fine-Tuned MobileNetV3": {
         "filename": "apple_quality_tl_finetuned_best.keras",
         "author": "Scientist Egong",
-        "architecture": "Fine-Tuned MobileNetV3",
+        "architecture": "Fine-Tuned MobileNetV3Small (224x224)",
         "description": (
             "Transfer Learning model further optimized through fine-tuning."
+        ),
+    },
+    "Apple Quality Detector": {
+        "filename": "apple_quality_detector.keras",
+        "author": "Scientist Egong",
+        "architecture": "Fine-Tuned MobileNetV3Small Export (224x224)",
+        "description": (
+            "Deployment export of the fine-tuned MobileNetV3Small binary "
+            "apple quality detector."
+        ),
+    },
+    "Best Apple CNN": {
+        "filename": "best_apple_cnn.keras",
+        "author": "Group 16",
+        "architecture": "Custom Sequential CNN Checkpoint (128x128)",
+        "description": (
+            "Best validation checkpoint of the 128x128 Sequential CNN "
+            "trained on the FruitVision apple dataset."
+        ),
+    },
+    "Apple Formalin Classifier": {
+        "filename": "apple_formalin_classifier.keras",
+        "author": "Group 16",
+        "architecture": "Custom Sequential CNN (128x128)",
+        "description": (
+            "Exported 128x128 Sequential CNN classifier for fresh and "
+            "formalin-mixed apples."
         ),
     },
 }
@@ -201,7 +232,7 @@ MODELS: Final[dict[str, ModelInfo]] = {
 # Default Deployment Model
 # -----------------------------------------------------------------------------
 
-DEFAULT_MODEL: Final[str] = "Custom CNN"
+DEFAULT_MODEL: Final[str] = "Fine-Tuned MobileNetV3"
 
 
 # =============================================================================
@@ -233,14 +264,14 @@ LABEL_MODE: Final[str] = "binary"
 # =============================================================================
 
 BEST_MODEL_METRICS: Final[ModelMetrics] = {
-    "validation_accuracy": 0.8713080286979675,
-    "validation_precision": 0.9274924397468567,
-    "validation_recall": 0.8924418687820435,
-    "validation_loss": 0.31050387024879456,
-    "test_accuracy": 0.8792016806722689,
-    "test_precision": 0.9375951293759512,
-    "test_recall": 0.8927536231884058,
-    "test_f1_score": 0.9146250927988122,
+    "validation_accuracy": 0.9810126423835754,
+    "validation_precision": 0.9912023544311523,
+    "validation_recall": 0.9825581312179565,
+    "validation_loss": 0.050517451018095016,
+    "test_accuracy": 0.9842436909675598,
+    "test_precision": 0.9970545172691345,
+    "test_recall": 0.9811594486236572,
+    "test_f1_score": 0.9890430956106275,
 }
 
 
@@ -251,14 +282,14 @@ BEST_MODEL_METRICS: Final[ModelMetrics] = {
 MODEL_METADATA: Final[dict[str, ModelMetadataEntry]] = {
     "Custom CNN": {
         "recommended": True,
-        "validation_accuracy": 0.8713080286979675,
-        "validation_precision": 0.9274924397468567,
-        "validation_recall": 0.8924418687820435,
-        "validation_loss": 0.31050387024879456,
-        "test_accuracy": 0.8792016806722689,
-        "test_precision": 0.9375951293759512,
-        "test_recall": 0.8927536231884058,
-        "test_f1_score": 0.9146250927988122,
+        "validation_accuracy": 0.9810126423835754,
+        "validation_precision": 0.9912023544311523,
+        "validation_recall": 0.9825581312179565,
+        "validation_loss": 0.050517451018095016,
+        "test_accuracy": 0.9842436909675598,
+        "test_precision": 0.9970545172691345,
+        "test_recall": 0.9811594486236572,
+        "test_f1_score": 0.9890430956106275,
     },
     "Transfer Learning": {
         "recommended": False,
@@ -266,10 +297,10 @@ MODEL_METADATA: Final[dict[str, ModelMetadataEntry]] = {
         "validation_precision": 0.8960468769073486,
         "validation_recall": 0.8895348906517029,
         "validation_loss": 0.33795616030693054,
-        "test_accuracy": None,
-        "test_precision": None,
-        "test_recall": None,
-        "test_f1_score": None,
+        "test_accuracy": 0.8560924369747899,
+        "test_precision": 0.9048316251830161,
+        "test_recall": 0.8956521739130435,
+        "test_f1_score": 0.9002184996358339,
     },
     "Fine-Tuned MobileNetV3": {
         "recommended": False,
@@ -281,6 +312,39 @@ MODEL_METADATA: Final[dict[str, ModelMetadataEntry]] = {
         "test_precision": 0.9375951293759512,
         "test_recall": 0.8927536231884058,
         "test_f1_score": 0.9146250927988122,
+    },
+    "Apple Quality Detector": {
+        "recommended": False,
+        "validation_accuracy": 0.8713080286979675,
+        "validation_precision": 0.9274924397468567,
+        "validation_recall": 0.8924418687820435,
+        "validation_loss": 0.31050387024879456,
+        "test_accuracy": 0.8792016806722689,
+        "test_precision": 0.9375951293759512,
+        "test_recall": 0.8927536231884058,
+        "test_f1_score": 0.9146250927988122,
+    },
+    "Best Apple CNN": {
+        "recommended": False,
+        "validation_accuracy": 0.98144,
+        "validation_precision": None,
+        "validation_recall": None,
+        "validation_loss": None,
+        "test_accuracy": None,
+        "test_precision": None,
+        "test_recall": None,
+        "test_f1_score": None,
+    },
+    "Apple Formalin Classifier": {
+        "recommended": False,
+        "validation_accuracy": 0.98144,
+        "validation_precision": None,
+        "validation_recall": None,
+        "validation_loss": None,
+        "test_accuracy": None,
+        "test_precision": None,
+        "test_recall": None,
+        "test_f1_score": None,
     },
 }
 

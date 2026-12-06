@@ -31,9 +31,7 @@ from __future__ import annotations
 # =============================================================================
 import platform
 import sys
-from datetime import datetime, timezone
-
-
+from datetime import UTC, datetime
 from typing import Any
 
 # =============================================================================
@@ -62,8 +60,8 @@ VERSION_PATCH = 0
 # BUILD INFORMATION
 # =============================================================================
 
-BUILD_DATE = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-BUILD_TIMESTAMP = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+BUILD_DATE = datetime.now(UTC).strftime("%Y-%m-%d")
+BUILD_TIMESTAMP = datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S UTC")
 
 
 

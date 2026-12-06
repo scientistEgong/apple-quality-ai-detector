@@ -9,11 +9,11 @@ Handles communication between the Streamlit frontend and the FastAPI backend.
 
 from __future__ import annotations
 
+import os
 from io import BytesIO
 
 import requests
 from PIL import Image
-import os
 
 from src.config import API_TIMEOUT_SECONDS, DEFAULT_API_BASE_URL
 
@@ -39,7 +39,7 @@ def _normalize_prediction(result: dict) -> dict:
         percent = f"{float(result.get('confidence_percent', confidence * 100)):.2f}%"
     elif isinstance(percent, (int, float)):
         percent = f"{percent:.2f}%"
-    return {
+    normalized = {
         "predicted_class": result.get("predicted_class", result.get("prediction", "Unknown")),
         "confidence": confidence,
         "confidence_percentage": percent,
@@ -48,11 +48,18 @@ def _normalize_prediction(result: dict) -> dict:
         "prediction_time_seconds": result.get("prediction_time_seconds", 0.0),
         "is_confident": result.get("is_confident", False),
     }
+    if "selection_mode" in result and result["selection_mode"] is not None:
+        normalized["selection_mode"] = result["selection_mode"]
+    if "models_evaluated" in result and result["models_evaluated"] is not None:
+        normalized["models_evaluated"] = result["models_evaluated"]
+    if "all_predictions" in result and result["all_predictions"] is not None:
+        normalized["all_predictions"] = result["all_predictions"]
+    return normalized
 
 
 def check_backend() -> bool:
     try:
-        response = requests.get(f"{API_BASE_URL}/health", timeout=3)
+        response = requests.get(f"{API_BASE_URL}/health", timeout=1.0)
         response.raise_for_status()
         return True
     except requests.RequestException:
@@ -111,7 +118,7 @@ def get_available_models() -> list[dict]:
 
     response = requests.get(
         f"{API_BASE_URL}/models",
-        timeout=5,
+        timeout=2.0,
     )
 
     response.raise_for_status()
