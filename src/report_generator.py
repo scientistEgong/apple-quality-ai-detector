@@ -460,7 +460,8 @@ def create_pdf_header_table(
     ]))
 
     if image_path and Path(image_path).exists():
-        uploaded_image = RLImage(str(image_path), width=140, height=140)
+        uploaded_image = RLImage(str(image_path))
+        uploaded_image._restrictSize(140, 140)
     else:
         uploaded_image = Paragraph(
             "<i>No uploaded image available</i>",
@@ -596,7 +597,8 @@ def generate_pdf_report(
             styles["Heading2"],
         ))
 
-        gradcam_image = RLImage(str(gradcam_path), width=380, height=280)
+        gradcam_image = RLImage(str(gradcam_path))
+        gradcam_image._restrictSize(460, 260)
 
         elements.append(gradcam_image)
         elements.append(Spacer(1, 18))

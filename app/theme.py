@@ -13,44 +13,14 @@ import streamlit as st
 # =============================================================================
 
 THEMES = {
-    "Apple Fresh": {
-        "primary": "#2E8B57",
-        "secondary": "#D8F3DC",
-        "background": "#F7FFF9",
+    "Blank": {
+        "primary": "#334155",
+        "secondary": "#F1F5F9",
+        "background": "#FFFFFF",
         "surface": "#FFFFFF",
-        "text": "#1B4332",
-        "accent": "#52B788",
-        "border": "#B7E4C7",
-    },
-
-    "Midnight Dark": {
-        "primary": "#22C55E",
-        "secondary": "#334155",
-        "background": "#0F172A",
-        "surface": "#1E293B",
-        "text": "#F8FAFC",
-        "accent": "#4ADE80",
-        "border": "#475569",
-    },
-
-    "Formalin Alert": {
-        "primary": "#D90429",
-        "secondary": "#F8D7DA",
-        "background": "#FFF5F5",
-        "surface": "#FFFFFF",
-        "text": "#4A0E12",
-        "accent": "#EF233C",
-        "border": "#F5C2C7",
-    },
-
-    "Laboratory Blue": {
-        "primary": "#1565C0",
-        "secondary": "#BBDEFB",
-        "background": "#F4F9FF",
-        "surface": "#FFFFFF",
-        "text": "#0D47A1",
-        "accent": "#42A5F5",
-        "border": "#90CAF9",
+        "text": "#0F172A",
+        "accent": "#64748B",
+        "border": "#E2E8F0",
     },
 }
 
@@ -174,22 +144,9 @@ def generate_theme_css(theme: dict) -> str:
 # =============================================================================
 
 def theme_selector() -> str:
-    """Render the sidebar theme selector."""
-
-    if "appleguard_theme" not in st.session_state:
-        st.session_state.appleguard_theme = DEFAULT_THEME
-
-    selected = st.sidebar.selectbox(
-        "🎨 Theme",
-        get_available_themes(),
-        index=get_available_themes().index(
-            st.session_state.appleguard_theme
-        ),
-    )
-
-    st.session_state.appleguard_theme = selected
-
-    return selected
+    """Return the sole, default theme."""
+    st.session_state.appleguard_theme = DEFAULT_THEME
+    return DEFAULT_THEME
 
 
 # =============================================================================
@@ -264,12 +221,8 @@ def render_theme_preview(theme_name: str) -> None:
 # =============================================================================
 
 def initialize_theme() -> dict:
-    """Initialize theme selection, preview, and application."""
-
-    selected = theme_selector()
-    render_theme_preview(selected)
-
-    return apply_theme(selected)
+    """Apply the single default theme without rendering theme controls."""
+    return apply_theme(DEFAULT_THEME)
 
 
 # =============================================================================

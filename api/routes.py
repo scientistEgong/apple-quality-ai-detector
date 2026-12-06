@@ -43,7 +43,7 @@ from api.dependencies import (
     validate_upload_file,
 )
 from api.schemas import HealthResponse, ModelInfo, PredictionResponse
-from src.config import API_VERSION, DEFAULT_MODEL, get_available_models
+from src.config import API_VERSION, CLASS_NAMES, DEFAULT_MODEL, get_available_models
 from src.gradcam import GradCAM
 from src.predict import model_exists, load_model
 import src.predict as predict_module
@@ -193,6 +193,7 @@ async def predict_combined(
 async def generate_gradcam(
     file: UploadFile = Depends(validate_upload_file),
     model_name: str = Depends(validate_model_name),
+    class_index: int | None = None,
 ):
     """
     Generate a Grad-CAM visualization for an uploaded image.
@@ -212,7 +213,10 @@ async def generate_gradcam(
         gradcam = GradCAM(model)
 
         # Generate heatmap
-        heatmap = gradcam.generate_heatmap(processed_image)
+        if class_index is None:
+            prediction = predict_with_selected_model(image=image, model_name=model_name)
+            class_index = CLASS_NAMES.index(prediction["predicted_class"])
+        heatmap = gradcam.generate_heatmap(processed_image, class_index=class_index)
 
         # Overlay heatmap on original image
         overlay_image = gradcam.overlay(

@@ -90,16 +90,11 @@ SIDEBAR_STATE: Final[str] = "expanded"
 # THEME SETTINGS
 # =============================================================================
 
-DEFAULT_THEME: Final[str] = "Apple Fresh"
+DEFAULT_THEME: Final[str] = "Blank"
 
-AVAILABLE_THEMES: Final[tuple[str, ...]] = (
-    "Apple Fresh",
-    "Midnight Dark",
-    "Formalin Alert",
-    "Laboratory Blue",
-)
+AVAILABLE_THEMES: Final[tuple[str, ...]] = ("Blank",)
 
-ENABLE_THEME_SWITCHING: Final[bool] = True
+ENABLE_THEME_SWITCHING: Final[bool] = False
 
 
 # =============================================================================
@@ -372,7 +367,7 @@ API_DESCRIPTION: Final[str] = (
 # STREAMLIT CONFIGURATION
 # =============================================================================
 
-DEFAULT_API_BASE_URL: Final[str] = "http://localhost:8000"
+DEFAULT_API_BASE_URL: Final[str] = "http://127.0.0.1:8000"
 API_TIMEOUT_SECONDS: Final[int] = 60
 
 

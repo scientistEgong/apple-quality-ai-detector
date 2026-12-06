@@ -96,12 +96,14 @@ pip install -r requirements.txt
 jupyter notebook apple-training-testing.ipynb
 ```
 
-**Run the Streamlit app locally:**
+**Run the complete application locally (FastAPI backend + Streamlit frontend):**
 ```
-streamlit run main.py
+python run.py all
 ```
 
-Then open the local URL shown in the terminal (typically `http://localhost:8501`), upload an image of an apple, and view the predicted class (Fresh or Formalin-mixed) along with the model's confidence score.
+Then open the Streamlit URL shown in the terminal (typically `http://localhost:8501`), upload an apple image, and view the prediction, Grad-CAM explanation, and downloadable JSON, CSV, and PDF reports. The PDF includes the original image and Grad-CAM overlay.
+
+To run either service separately, use `python run.py api` or `python run.py app`. Configure a remote backend with the `APPLEGUARD_API_URL` environment variable (for example, `https://api.example.com`); when the backend is unavailable, the app uses its local model engine.
 
 **Live demo:** [add your deployed Streamlit app URL here]
 

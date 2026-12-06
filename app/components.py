@@ -616,7 +616,6 @@ from app.styles import (
 )
 from src.config import (
     CLASS_NAMES,
-    DEFAULT_MODEL,
     ENABLE_GRADCAM,
     HERO_IMAGE_PATH,
     UPLOAD_PLACEHOLDER_PATH,
@@ -627,13 +626,11 @@ from src.config import (
 from src.predict import (
     compare_models,
     load_model,
-    predict_image,
 )
 
 from src.gradcam import (
     GradCAM,
     find_last_conv_layer,
-    generate_heatmap,
     overlay_heatmap,
 )
 from src.helpers import format_datetime
@@ -934,10 +931,8 @@ def create_gradcam_overlay(model, image_path: Path, class_index: int):
     input_array = preprocess_image(original_image)
     input_tensor = input_array[None, ...]  # add batch dimension
 
-    heatmap = generate_heatmap(
-        model=model,
-        image=input_tensor,
-        last_conv_layer_name=last_conv_layer_name,
+    heatmap = GradCAM(model, last_conv_layer_name).generate_heatmap(
+        input_tensor,
         class_index=class_index,
     )
 
@@ -1043,7 +1038,8 @@ def render_prediction_workflow(
 
             if use_backend:
                 # FastAPI backend prediction
-                result = predict_image(uploaded_file, model_name)
+                from api.api_Client import predict_image as backend_predict_image
+                result = backend_predict_image(uploaded_file, model_name)
             else:
                 # Local prediction fallback
                 from src.predict import predict_image as local_predict_image
@@ -1080,13 +1076,20 @@ def render_prediction_workflow(
             # ----------------------------------------------------------
             # Generate Grad-CAM visualization
             # ----------------------------------------------------------
+            gradcam_image = None
             try:
                 uploaded_file.seek(0)
 
-                gradcam_image = generate_gradcam(
-                    uploaded_file,
-                    model_name,
-                )
+                if use_backend:
+                    from api.api_Client import generate_gradcam
+                    class_index = CLASS_NAMES.index(prediction_result["predicted_class"])
+                    gradcam_image = generate_gradcam(uploaded_file, model_name, class_index)
+                else:
+                    model = load_model(model_name)
+                    image_path = save_uploaded_file(uploaded_file)
+                    gradcam_image = create_gradcam_overlay(
+                        model, image_path, CLASS_NAMES.index(prediction_result["predicted_class"])
+                    )
 
                 render_gradcam_comparison(image, gradcam_image)
 
@@ -1099,9 +1102,19 @@ def render_prediction_workflow(
             st.markdown("---")
             st.header("📄 Download Reports")
 
+            original_path = save_uploaded_file(uploaded_file)
+            gradcam_path = None
+            if gradcam_image is not None:
+                gradcam_file = NamedTemporaryFile(suffix=".png", delete=False)
+                gradcam_file.close()
+                gradcam_image.save(gradcam_file, format="PNG")
+                gradcam_path = Path(gradcam_file.name)
+
             report_paths = generate_complete_report(
                 prediction_result=prediction_result,
                 image_name=uploaded_file.name,
+                image_path=original_path,
+                gradcam_path=gradcam_path,
             )
 
             render_report_downloads(report_paths)
@@ -1119,7 +1132,7 @@ def render_prediction_workflow(
             )
 
         except Exception as error:
-            st.error(f"Prediction failed: {error}")
+            st.error(f"Prediction or report generation failed: {error}")
 
 
 # =============================================================================

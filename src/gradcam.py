@@ -101,11 +101,16 @@ def find_last_conv_layer(model: Model) -> str:
         if isinstance(layer, tf.keras.Model):
             for nested_layer in reversed(layer.layers):
                 if isinstance(nested_layer, tf.keras.layers.Conv2D):
+                    output_shape = getattr(layer, "output_shape", None)
+                    if output_shape is not None and len(output_shape) == 4:
+                        # The nested model output stays connected to the outer
+                        # graph, unlike its internal symbolic layer outputs.
+                        return layer.name
                     logger.info(
-                        "Grad-CAM using nested layer: %s",
-                        nested_layer.name,
+                        "Nested convolution layer found in model: %s",
+                        layer.name,
                     )
-                    return nested_layer.name
+                    break
 
     raise ValueError(
         "No Conv2D layer found in the supplied model or nested submodels."
@@ -147,8 +152,10 @@ def generate_heatmap(
         # -------------------------------------------------------------
         # Handle binary sigmoid models and multi-class softmax models
         # -------------------------------------------------------------
+        binary_fresh_target = predictions.shape[-1] == 1 and class_index == 1
         if predictions.shape[-1] == 1:
-            # Binary classifier (sigmoid)
+            # Binary sigmoid output represents CLASS_NAMES[0]. The opposite
+            # class is explained by inverting its signed activation map below.
             class_channel = predictions[:, 0]
         else:
             # Multi-class classifier (softmax)
@@ -176,6 +183,11 @@ def generate_heatmap(
         conv_outputs * pooled_gradients,
         axis=-1,
     )
+
+    # For a sigmoid binary model, the output is CLASS_NAMES[0]. Invert the
+    # signed map to visualize evidence for CLASS_NAMES[1] before applying ReLU.
+    if binary_fresh_target:
+        heatmap = -heatmap
 
     # Apply ReLU
     heatmap = tf.maximum(heatmap, 0)

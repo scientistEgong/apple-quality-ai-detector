@@ -556,6 +556,7 @@ elif page == "🔍 Apple Quality Detection":
             render_prediction_workflow(
                 uploaded_file,
                 model_name=selected_model,
+                use_backend=backend_available,
             )
 
     else:
